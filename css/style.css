@@ -31,16 +31,17 @@ body {
   position: relative;
   width: 100vw;
   height: 100vh;
+  padding: clamp(8px, 1.5vmin, 20px);
   display: flex;
   align-items: center;
   justify-content: center;
+  overflow: hidden;
 }
 
 #game-canvas {
   display: block;
-  width: min(100vw, 1280px);
-  height: min(100vh, 720px);
-  aspect-ratio: 16 / 9;
+  max-width: 100%;
+  max-height: 100%;
   background: #06100e;
   border: 1px solid var(--jade-dim);
   border-radius: 10px;

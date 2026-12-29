@@ -3,17 +3,76 @@ import { CONFIG } from "../config.js";
 export class Renderer {
   constructor(canvas) {
     this.canvas = canvas;
-    this.ctx = canvas.getContext("2d");
+    this.ctx = canvas.getContext("2d", { alpha: false });
     this.logicalWidth = CONFIG.LOGICAL_WIDTH;
     this.logicalHeight = CONFIG.LOGICAL_HEIGHT;
+    this.aspectRatio = this.logicalWidth / this.logicalHeight;
+    this.scale = 1;
+    this.dpr = 1;
+    this.displayWidth = this.logicalWidth;
+    this.displayHeight = this.logicalHeight;
     this.resize();
   }
 
   resize() {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    this.canvas.width = this.logicalWidth * dpr;
-    this.canvas.height = this.logicalHeight * dpr;
-    this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const parent = this.canvas.parentElement;
+    const parentStyle = parent ? getComputedStyle(parent) : null;
+    const padX = parentStyle
+      ? parseFloat(parentStyle.paddingLeft) + parseFloat(parentStyle.paddingRight)
+      : 0;
+    const padY = parentStyle
+      ? parseFloat(parentStyle.paddingTop) + parseFloat(parentStyle.paddingBottom)
+      : 0;
+
+    const availableWidth = Math.max(1, (parent ? parent.clientWidth : window.innerWidth) - padX);
+    const availableHeight = Math.max(1, (parent ? parent.clientHeight : window.innerHeight) - padY);
+
+    // Uniform scale to fit container without distortion (letterboxing handled by shell)
+    this.scale = Math.min(
+      availableWidth / this.logicalWidth,
+      availableHeight / this.logicalHeight
+    );
+
+    this.displayWidth = Math.round(this.logicalWidth * this.scale);
+    this.displayHeight = Math.round(this.logicalHeight * this.scale);
+
+    // Set CSS display size explicitly to lock aspect ratio
+    this.canvas.style.width = `${this.displayWidth}px`;
+    this.canvas.style.height = `${this.displayHeight}px`;
+
+    // Fixed internal resolution scaled by clamped DPR for crisp, smooth rendering
+    this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const targetWidth = Math.round(this.logicalWidth * this.dpr);
+    const targetHeight = Math.round(this.logicalHeight * this.dpr);
+
+    if (this.canvas.width !== targetWidth || this.canvas.height !== targetHeight) {
+      this.canvas.width = targetWidth;
+      this.canvas.height = targetHeight;
+    }
+
+    this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    this.ctx.imageSmoothingEnabled = true;
+    this.ctx.imageSmoothingQuality = "high";
+    this.ctx.lineCap = "round";
+    this.ctx.lineJoin = "round";
+  }
+
+  screenToLogical(clientX, clientY) {
+    const rect = this.canvas.getBoundingClientRect();
+    const x = ((clientX - rect.left) / rect.width) * this.logicalWidth;
+    const y = ((clientY - rect.top) / rect.height) * this.logicalHeight;
+    return { x, y };
+  }
+
+  getScaleInfo() {
+    return {
+      logicalWidth: this.logicalWidth,
+      logicalHeight: this.logicalHeight,
+      displayWidth: this.displayWidth,
+      displayHeight: this.displayHeight,
+      scale: this.scale,
+      dpr: this.dpr,
+    };
   }
 
   clear() {
