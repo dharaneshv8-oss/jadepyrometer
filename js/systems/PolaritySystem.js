@@ -13,6 +13,12 @@ export class PolaritySystem {
     this.wasStable = true;
     this.time = 0;
 
+    // Bridge formation & stability animation state
+    this.formation = 1; // 0 = disconnected, 1 = fully formed
+    this.stability = 1; // 0..1 stability meter
+    this.failureTimer = 0;
+    this.shake = 0;
+
     const cy = CONFIG.LOGICAL_HEIGHT - 122;
     this.leftBlock = { x: 400, y: cy, w: 68, h: 48, keyHint: "Q" };
     this.rightBlock = { x: CONFIG.LOGICAL_WIDTH - 400, y: cy, w: 68, h: 48, keyHint: "E" };
@@ -36,6 +42,12 @@ export class PolaritySystem {
     const stable = this.isStable();
     if (stable !== this.wasStable) {
       this.wasStable = stable;
+      if (stable) {
+        this.formation = 0; // animate bridge formation from both ends
+      } else {
+        this.failureTimer = 0.85;
+        this.shake = 6;
+      }
       if (typeof this.onStabilityChange === "function") {
         this.onStabilityChange(stable);
       }
@@ -64,11 +76,28 @@ export class PolaritySystem {
         this.toggleRight();
       }
     }
+
+    // Animate bridge formation and stability meter
+    if (this.isStable()) {
+      this.formation = Math.min(1, this.formation + dt * 2.4);
+      this.stability = Math.min(1, this.stability + dt * 0.45);
+    } else {
+      this.formation = Math.max(0.15, this.formation - dt * 1.8);
+      this.stability = Math.max(0, this.stability - dt * 0.35);
+    }
+
+    if (this.failureTimer > 0) {
+      this.failureTimer = Math.max(0, this.failureTimer - dt);
+    }
+    this.shake = Math.max(0, this.shake - dt * 18);
   }
 
   render(ctx) {
     const stable = this.isStable();
+    const shakeX = this.shake > 0 ? Math.sin(this.time * 55) * this.shake : 0;
+
     ctx.save();
+    ctx.translate(shakeX, 0);
 
     // Draw energy bridge between the two blocks
     this._drawBridge(ctx, stable);
@@ -77,17 +106,50 @@ export class PolaritySystem {
     this._drawBlock(ctx, this.leftBlock, this.leftPolarity);
     this._drawBlock(ctx, this.rightBlock, this.rightPolarity);
 
-    // Status label beneath bridge
+    // Draw stability indicator bar & status label beneath bridge
     const midX = (this.leftBlock.x + this.rightBlock.x) / 2;
+    this._drawStabilityBar(ctx, midX, this.leftBlock.y + 30, stable);
+
     ctx.font = '700 12px "Segoe UI", system-ui, sans-serif';
     ctx.textAlign = "center";
-    ctx.fillStyle = stable ? CONFIG.COLORS.JADE_LIGHT : "#ff6b6b";
-    ctx.fillText(
-      stable ? "BRIDGE STABLE · OPPOSITE POLARITY" : "BRIDGE UNSTABLE · PRESS Q / E OR CLICK",
-      midX,
-      this.leftBlock.y + 42
-    );
+    if (this.failureTimer > 0 && !stable) {
+      ctx.fillStyle = "#ff4d4d";
+      ctx.fillText("POLARITY CLASH — BRIDGE COLLAPSED!", midX, this.leftBlock.y + 54);
+    } else {
+      ctx.fillStyle = stable ? CONFIG.COLORS.JADE_LIGHT : "#ff6b6b";
+      ctx.fillText(
+        stable
+          ? `BRIDGE STABLE (${Math.round(this.stability * 100)}%)`
+          : "BRIDGE UNSTABLE · PRESS Q / E OR CLICK",
+        midX,
+        this.leftBlock.y + 54
+      );
+    }
 
+    ctx.restore();
+  }
+
+  _drawStabilityBar(ctx, cx, y, stable) {
+    const w = 180;
+    const h = 7;
+    ctx.save();
+    ctx.fillStyle = "rgba(6, 18, 16, 0.85)";
+    ctx.strokeStyle = CONFIG.COLORS.GOLD_DARK;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(cx - w / 2, y, w, h, 4);
+    ctx.fill();
+    ctx.stroke();
+
+    const fillW = Math.max(2, (w - 2) * this.stability);
+    ctx.fillStyle = stable
+      ? CONFIG.COLORS.JADE_LIGHT
+      : this.stability > 0.35
+        ? CONFIG.COLORS.EMBER
+        : "#ff4d4d";
+    ctx.beginPath();
+    ctx.roundRect(cx - w / 2 + 1, y + 1, fillW, h - 2, 3);
+    ctx.fill();
     ctx.restore();
   }
 
@@ -95,7 +157,7 @@ export class PolaritySystem {
     const x1 = this.leftBlock.x + this.leftBlock.w / 2;
     const y1 = this.leftBlock.y;
     const x2 = this.rightBlock.x - this.rightBlock.w / 2;
-    const y2 = this.rightBlock.y;
+    const span = x2 - x1;
     const segments = 18;
 
     ctx.save();
@@ -104,18 +166,39 @@ export class PolaritySystem {
     ctx.shadowBlur = stable ? 14 : 18;
     ctx.lineWidth = stable ? 4 : 3;
 
-    ctx.beginPath();
-    ctx.moveTo(x1, y1);
-    for (let i = 1; i < segments; i++) {
-      const t = i / segments;
-      const x = x1 + (x2 - x1) * t;
-      const offset = stable
-        ? Math.sin(t * Math.PI * 2 + this.time * 4.5) * 4
-        : Math.sin(t * Math.PI * 8 + this.time * 22) * 11;
-      ctx.lineTo(x, y1 + offset);
+    if (stable && this.formation < 1) {
+      // Animate twin beams reaching toward the center lock point
+      const reach = (span / 2) * this.formation;
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x1 + reach, y1);
+      ctx.moveTo(x2, y1);
+      ctx.lineTo(x2 - reach, y1);
+      ctx.stroke();
+    } else {
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      for (let i = 1; i < segments; i++) {
+        const t = i / segments;
+        const x = x1 + span * t;
+        const offset = stable
+          ? Math.sin(t * Math.PI * 2 + this.time * 4.5) * 4
+          : Math.sin(t * Math.PI * 8 + this.time * 22) * 11;
+        ctx.lineTo(x, y1 + offset);
+      }
+      ctx.lineTo(x2, y1);
+      ctx.stroke();
+
+      // Traveling lock pulse when fully formed and stable
+      if (stable) {
+        const u = (this.time * 0.85) % 1;
+        ctx.fillStyle = "#fff4cf";
+        ctx.beginPath();
+        ctx.arc(x1 + span * u, y1, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
-    ctx.lineTo(x2, y2);
-    ctx.stroke();
+
     ctx.restore();
   }
 
