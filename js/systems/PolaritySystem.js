@@ -134,17 +134,42 @@ export class PolaritySystem {
       }
     }
 
+    // Space: rapid-balance the first unstable bridge
+    if (input.wasPressed("Space")) {
+      const unstable = this.bridges.find((b) => !this.isBridgeStable(b));
+      if (unstable) {
+        this._toggleSide(unstable, "right");
+      }
+    }
+
+    // Drag-to-reposition or click-to-toggle blocks
     if (input.pointer.justPressed) {
+      this._dragging = null;
       for (const bridge of this.bridges) {
         if (this._hitBlock(bridge.leftBlock, input.pointer.x, input.pointer.y)) {
-          this._toggleSide(bridge, "left");
+          if (input.isDown("ShiftLeft") || input.isDown("ShiftRight")) {
+            this._dragging = bridge.leftBlock;
+          } else {
+            this._toggleSide(bridge, "left");
+          }
           break;
         }
         if (this._hitBlock(bridge.rightBlock, input.pointer.x, input.pointer.y)) {
-          this._toggleSide(bridge, "right");
+          if (input.isDown("ShiftLeft") || input.isDown("ShiftRight")) {
+            this._dragging = bridge.rightBlock;
+          } else {
+            this._toggleSide(bridge, "right");
+          }
           break;
         }
       }
+    }
+
+    if (this._dragging && input.pointer.down) {
+      this._dragging.x = Math.max(220, Math.min(CONFIG.LOGICAL_WIDTH - 220, input.pointer.x));
+      this._dragging.y = Math.max(180, Math.min(CONFIG.LOGICAL_HEIGHT - 90, input.pointer.y));
+    } else if (input.pointer.justReleased) {
+      this._dragging = null;
     }
 
     for (const bridge of this.bridges) {
