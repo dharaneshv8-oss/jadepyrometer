@@ -7,6 +7,7 @@ import { EnvironmentRenderer } from "../systems/EnvironmentRenderer.js";
 import { JadePyrometer } from "../entities/JadePyrometer.js";
 import { FilamentMatcher } from "../systems/FilamentMatcher.js";
 import { PolaritySystem } from "../systems/PolaritySystem.js";
+import { KilnTemperatureSystem } from "../systems/KilnTemperatureSystem.js";
 
 export class Game {
   constructor(canvas, statusEl) {
@@ -20,10 +21,12 @@ export class Game {
     );
     this.pyrometer = new JadePyrometer();
     this.polarity = new PolaritySystem();
+    this.kilns = new KilnTemperatureSystem();
     this.matcher = new FilamentMatcher({
       onMatch: (_node, score) => {
+        this.kilns.cool(0.22);
         this.pyrometer.integrity = Math.min(1, this.pyrometer.integrity + 0.05);
-        this._setHudMessage(`Score: ${score} · Round ${this.matcher.round} · Connect matching filaments`);
+        this._setHudMessage(`Score: ${score} · Round ${this.matcher.round} · Kilns cooled!`);
       },
       onMismatch: () => {
         this.pyrometer.integrity = Math.max(0, this.pyrometer.integrity - 0.15);
@@ -135,13 +138,22 @@ export class Game {
           this.elapsed += dt;
           this.pyrometer.update(dt);
           this.polarity.update(dt, this.input);
+          this.kilns.update(dt, {
+            bridgeStable: this.polarity.isStable(),
+            pyrometer: this.pyrometer,
+          });
           this.matcher.update(dt, this.input);
+          if (this.pyrometer.integrity <= 0) {
+            this.state.set(GAME_OVER);
+            return;
+          }
           if (this.input.wasPressed("Escape") || this.input.wasPressed("KeyP")) {
             this.state.set(PAUSED);
           }
         },
         onRender: (renderer) => {
           this.pyrometer.render(renderer.ctx);
+          this.kilns.render(renderer.ctx);
           this.polarity.render(renderer.ctx);
           this.matcher.render(renderer.ctx, this.input.pointer);
         },
