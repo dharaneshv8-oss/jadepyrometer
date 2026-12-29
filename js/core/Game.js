@@ -8,6 +8,7 @@ import { JadePyrometer } from "../entities/JadePyrometer.js";
 import { FilamentMatcher } from "../systems/FilamentMatcher.js";
 import { PolaritySystem } from "../systems/PolaritySystem.js";
 import { KilnTemperatureSystem } from "../systems/KilnTemperatureSystem.js";
+import { Level1 } from "../levels/Level1.js";
 
 export class Game {
   constructor(canvas, statusEl) {
@@ -22,6 +23,8 @@ export class Game {
     this.pyrometer = new JadePyrometer();
     this.polarity = new PolaritySystem();
     this.kilns = new KilnTemperatureSystem();
+    this.activeLevel = Level1;
+    this.activeLevel.apply(this.kilns);
     this.matcher = new FilamentMatcher({
       onMatch: (_node, score) => {
         this.kilns.cool(0.22);
@@ -156,6 +159,7 @@ export class Game {
           this.kilns.render(renderer.ctx);
           this.polarity.render(renderer.ctx);
           this.matcher.render(renderer.ctx, this.input.pointer);
+          this.activeLevel.renderOverlay(renderer.ctx);
         },
       })
       .register(PAUSED, {
