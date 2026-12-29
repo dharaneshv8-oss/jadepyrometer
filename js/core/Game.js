@@ -2,25 +2,86 @@ import { CONFIG } from "../config.js";
 import { InputManager } from "./InputManager.js";
 import { StateManager } from "./StateManager.js";
 import { Renderer } from "../systems/Renderer.js";
+import { CollisionManager } from "../systems/CollisionManager.js";
 
 export class Game {
   constructor(canvas, statusEl) {
     this.canvas = canvas;
     this.statusEl = statusEl;
+
     this.renderer = new Renderer(canvas);
-    this.input = new InputManager(window);
+    this.collisions = new CollisionManager();
+    this.input = new InputManager(window, {
+      pointerElement: canvas,
+      mapPointer: (x, y) => this.renderer.screenToLogical(x, y),
+    });
     this.state = new StateManager(CONFIG.GAME_STATES.MENU);
 
     this.rafId = null;
     this.lastTime = 0;
+    this.deltaTime = 0;
     this.elapsed = 0;
+    this.fps = 0;
     this.running = false;
 
     this._onResize = () => this.renderer.resize();
     this._loop = this._tick.bind(this);
 
+    this._registerStates();
     this.state.onChange((next) => this._updateStatusText(next));
     this._updateStatusText(this.state.get());
+  }
+
+  _registerStates() {
+    const { MENU, PLAYING, PAUSED, GAME_OVER } = CONFIG.GAME_STATES;
+
+    this.state
+      .register(MENU, {
+        onUpdate: (dt) => {
+          this.elapsed += dt;
+          if (this.input.wasPressed("Enter") || this.input.wasPressed("Space")) {
+            this.state.set(PLAYING);
+          }
+        },
+        onRender: (renderer) => {
+          renderer.drawCenterReticle(this.elapsed, "Phase 03 Architecture Ready");
+        },
+      })
+      .register(PLAYING, {
+        onUpdate: (dt) => {
+          this.elapsed += dt;
+          if (this.input.wasPressed("Escape") || this.input.wasPressed("KeyP")) {
+            this.state.set(PAUSED);
+          }
+        },
+        onRender: (renderer) => {
+          renderer.drawCenterReticle(this.elapsed, "Simulation Loop Running");
+        },
+      })
+      .register(PAUSED, {
+        onUpdate: () => {
+          if (
+            this.input.wasPressed("Escape") ||
+            this.input.wasPressed("KeyP") ||
+            this.input.wasPressed("Enter")
+          ) {
+            this.state.set(PLAYING);
+          }
+        },
+        onRender: (renderer) => {
+          renderer.drawCenterReticle(this.elapsed, "Simulation Paused");
+        },
+      })
+      .register(GAME_OVER, {
+        onUpdate: () => {
+          if (this.input.wasPressed("Enter") || this.input.wasPressed("Space")) {
+            this.state.set(MENU);
+          }
+        },
+        onRender: (renderer) => {
+          renderer.drawCenterReticle(this.elapsed, "Game Over — Press Enter");
+        },
+      });
   }
 
   _updateStatusText(state) {
@@ -29,6 +90,7 @@ export class Game {
       [CONFIG.GAME_STATES.MENU]: "Press Enter or Space to Start",
       [CONFIG.GAME_STATES.PLAYING]: "Active — Press Esc or P to Pause",
       [CONFIG.GAME_STATES.PAUSED]: "Paused — Press Esc, P, or Enter to Resume",
+      [CONFIG.GAME_STATES.GAME_OVER]: "Game Over — Press Enter or Space to Restart",
     };
     this.statusEl.textContent = messages[state] || "";
   }
@@ -53,11 +115,17 @@ export class Game {
 
   _tick(now) {
     if (!this.running) return;
+
     const rawDt = (now - this.lastTime) / 1000;
     this.lastTime = now;
-    const dt = Math.min(rawDt, CONFIG.MAX_DT);
+    this.deltaTime = Math.min(rawDt, CONFIG.MAX_DT);
 
-    this.update(dt);
+    if (rawDt > 0) {
+      const currentFps = 1 / rawDt;
+      this.fps = this.fps ? this.fps * 0.9 + currentFps * 0.1 : currentFps;
+    }
+
+    this.update(this.deltaTime);
     this.render();
 
     this.input.endFrame();
@@ -65,37 +133,12 @@ export class Game {
   }
 
   update(dt) {
-    const startPressed =
-      this.input.wasPressed("Enter") || this.input.wasPressed("Space");
-    const pausePressed =
-      this.input.wasPressed("Escape") || this.input.wasPressed("KeyP");
-
-    if (this.state.is(CONFIG.GAME_STATES.MENU) && startPressed) {
-      this.state.set(CONFIG.GAME_STATES.PLAYING);
-    } else if (this.state.is(CONFIG.GAME_STATES.PLAYING) && pausePressed) {
-      this.state.set(CONFIG.GAME_STATES.PAUSED);
-    } else if (
-      this.state.is(CONFIG.GAME_STATES.PAUSED) &&
-      (pausePressed || startPressed)
-    ) {
-      this.state.set(CONFIG.GAME_STATES.PLAYING);
-    }
-
-    if (this.state.is(CONFIG.GAME_STATES.PLAYING) || this.state.is(CONFIG.GAME_STATES.MENU)) {
-      this.elapsed += dt;
-    }
+    this.state.update(dt);
   }
 
   render() {
     this.renderer.clear();
     this.renderer.drawGrid(64);
-
-    const labelMap = {
-      [CONFIG.GAME_STATES.MENU]: "Phase 01 Initialized — Ready",
-      [CONFIG.GAME_STATES.PLAYING]: "Simulation Loop Running",
-      [CONFIG.GAME_STATES.PAUSED]: "Simulation Paused",
-    };
-
-    this.renderer.drawCenterReticle(this.elapsed, labelMap[this.state.get()]);
+    this.state.render(this.renderer);
   }
 }
