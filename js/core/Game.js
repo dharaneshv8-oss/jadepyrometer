@@ -4,6 +4,7 @@ import { StateManager } from "./StateManager.js";
 import { Renderer } from "../systems/Renderer.js";
 import { CollisionManager } from "../systems/CollisionManager.js";
 import { EnvironmentRenderer } from "../systems/EnvironmentRenderer.js";
+import { JadePyrometer } from "../entities/JadePyrometer.js";
 
 export class Game {
   constructor(canvas, statusEl) {
@@ -15,6 +16,7 @@ export class Game {
       CONFIG.LOGICAL_WIDTH,
       CONFIG.LOGICAL_HEIGHT
     );
+    this.pyrometer = new JadePyrometer();
     this.collisions = new CollisionManager();
     this.input = new InputManager(window, {
       pointerElement: canvas,
@@ -113,15 +115,13 @@ export class Game {
       .register(PLAYING, {
         onUpdate: (dt) => {
           this.elapsed += dt;
+          this.pyrometer.update(dt);
           if (this.input.wasPressed("Escape") || this.input.wasPressed("KeyP")) {
             this.state.set(PAUSED);
           }
         },
         onRender: (renderer) => {
-          renderer.drawCenterReticle(
-            this.elapsed,
-            `Level ${this.selectedLevel}: ${this.selectedLevelName}`
-          );
+          this.pyrometer.render(renderer.ctx);
         },
       })
       .register(PAUSED, {
@@ -135,7 +135,7 @@ export class Game {
           }
         },
         onRender: (renderer) => {
-          renderer.drawCenterReticle(this.elapsed, "Simulation Paused");
+          this.pyrometer.render(renderer.ctx);
         },
       })
       .register(GAME_OVER, {
