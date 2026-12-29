@@ -6,6 +6,7 @@ import { CollisionManager } from "../systems/CollisionManager.js";
 import { EnvironmentRenderer } from "../systems/EnvironmentRenderer.js";
 import { JadePyrometer } from "../entities/JadePyrometer.js";
 import { FilamentMatcher } from "../systems/FilamentMatcher.js";
+import { PolaritySystem } from "../systems/PolaritySystem.js";
 
 export class Game {
   constructor(canvas, statusEl) {
@@ -18,6 +19,7 @@ export class Game {
       CONFIG.LOGICAL_HEIGHT
     );
     this.pyrometer = new JadePyrometer();
+    this.polarity = new PolaritySystem();
     this.matcher = new FilamentMatcher({
       onMatch: (_node, score) => {
         this.pyrometer.integrity = Math.min(1, this.pyrometer.integrity + 0.05);
@@ -132,6 +134,7 @@ export class Game {
         onUpdate: (dt) => {
           this.elapsed += dt;
           this.pyrometer.update(dt);
+          this.polarity.update(dt, this.input);
           this.matcher.update(dt, this.input);
           if (this.input.wasPressed("Escape") || this.input.wasPressed("KeyP")) {
             this.state.set(PAUSED);
@@ -139,6 +142,7 @@ export class Game {
         },
         onRender: (renderer) => {
           this.pyrometer.render(renderer.ctx);
+          this.polarity.render(renderer.ctx);
           this.matcher.render(renderer.ctx, this.input.pointer);
         },
       })
