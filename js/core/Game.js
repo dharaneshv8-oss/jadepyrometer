@@ -3,6 +3,7 @@ import { InputManager } from "./InputManager.js";
 import { StateManager } from "./StateManager.js";
 import { Renderer } from "../systems/Renderer.js";
 import { CollisionManager } from "../systems/CollisionManager.js";
+import { EnvironmentRenderer } from "../systems/EnvironmentRenderer.js";
 
 export class Game {
   constructor(canvas, statusEl) {
@@ -10,6 +11,10 @@ export class Game {
     this.statusEl = statusEl;
 
     this.renderer = new Renderer(canvas);
+    this.environment = new EnvironmentRenderer(
+      CONFIG.LOGICAL_WIDTH,
+      CONFIG.LOGICAL_HEIGHT
+    );
     this.collisions = new CollisionManager();
     this.input = new InputManager(window, {
       pointerElement: canvas,
@@ -138,7 +143,7 @@ export class Game {
 
   render() {
     this.renderer.clear();
-    this.renderer.drawGrid(64);
+    this.environment.render(this.renderer.ctx, this.elapsed);
     this.state.render(this.renderer);
   }
 }
