@@ -8,6 +8,7 @@ import { JadePyrometer } from "../entities/JadePyrometer.js";
 import { FilamentMatcher } from "../systems/FilamentMatcher.js";
 import { PolaritySystem } from "../systems/PolaritySystem.js";
 import { KilnTemperatureSystem } from "../systems/KilnTemperatureSystem.js";
+import { TutorialGuide } from "../systems/TutorialGuide.js";
 import { Level1 } from "../levels/Level1.js";
 
 export class Game {
@@ -21,7 +22,10 @@ export class Game {
       CONFIG.LOGICAL_HEIGHT
     );
     this.pyrometer = new JadePyrometer();
-    this.polarity = new PolaritySystem();
+    this.tutorial = new TutorialGuide();
+    this.polarity = new PolaritySystem({
+      onStabilityChange: () => this.tutorial.notifyPolarityFlip(),
+    });
     this.kilns = new KilnTemperatureSystem();
     this.activeLevel = Level1;
     this.activeLevel.apply(this.kilns);
@@ -149,6 +153,11 @@ export class Game {
             pyrometer: this.pyrometer,
           });
           this.matcher.update(dt, this.input);
+          this.tutorial.update(dt, {
+            input: this.input,
+            matcher: this.matcher,
+            polarity: this.polarity,
+          });
           if (this.pyrometer.integrity <= 0) {
             this.state.set(GAME_OVER);
             return;
@@ -163,6 +172,7 @@ export class Game {
           this.polarity.render(renderer.ctx);
           this.matcher.render(renderer.ctx, this.input.pointer);
           this.activeLevel.renderOverlay(renderer.ctx);
+          this.tutorial.render(renderer.ctx);
         },
       })
       .register(PAUSED, {
@@ -198,6 +208,7 @@ export class Game {
     this.matcher.score = 0;
     this.matcher.round = 1;
     this.matcher.setupRound();
+    this.tutorial.reset();
   }
 
   _setHudMessage(text) {
