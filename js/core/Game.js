@@ -45,7 +45,11 @@ export class Game {
         }
       },
       onRoundComplete: (round) => {
-        this._setHudMessage(`Round ${round} Cleared! Score: ${this.matcher.score}`);
+        if (!this.kilns.isOverheating() && this.pyrometer.integrity > 0) {
+          this.state.set(CONFIG.GAME_STATES.LEVEL_COMPLETE);
+        } else {
+          this._setHudMessage(`Round ${round} Cleared! Score: ${this.matcher.score}`);
+        }
       },
     });
     this.collisions = new CollisionManager();
@@ -129,7 +133,7 @@ export class Game {
   }
 
   _registerStates() {
-    const { MENU, PLAYING, PAUSED, GAME_OVER } = CONFIG.GAME_STATES;
+    const { MENU, PLAYING, PAUSED, LEVEL_COMPLETE, GAME_OVER } = CONFIG.GAME_STATES;
 
     this.state
       .register(MENU, {
@@ -189,6 +193,22 @@ export class Game {
           this.pyrometer.render(renderer.ctx);
         },
       })
+      .register(LEVEL_COMPLETE, {
+        onUpdate: () => {
+          if (this.input.wasPressed("Enter") || this.input.wasPressed("Space")) {
+            this.resetLevel();
+            this.state.set(MENU);
+          }
+        },
+        onRender: (renderer) => {
+          this.pyrometer.render(renderer.ctx);
+          this.kilns.render(renderer.ctx);
+          renderer.drawCenterReticle(
+            this.elapsed,
+            `LEVEL COMPLETE! Score: ${this.matcher.score} — Press Enter`
+          );
+        },
+      })
       .register(GAME_OVER, {
         onUpdate: () => {
           if (this.input.wasPressed("Enter") || this.input.wasPressed("Space")) {
@@ -223,7 +243,8 @@ export class Game {
       [CONFIG.GAME_STATES.MENU]: "Press Enter or Space to Start",
       [CONFIG.GAME_STATES.PLAYING]: "Click or drag matching filament colors · Esc/P to Pause",
       [CONFIG.GAME_STATES.PAUSED]: "Paused — Press Esc, P, or Enter to Resume",
-      [CONFIG.GAME_STATES.GAME_OVER]: "Core Shattered — Press Enter or Space to Restart",
+      [CONFIG.GAME_STATES.LEVEL_COMPLETE]: "Level Complete! Press Enter or Space to Continue",
+      [CONFIG.GAME_STATES.GAME_OVER]: "Core Overheated — Press Enter or Space to Restart",
     };
     this.statusEl.textContent = messages[state] || "";
   }

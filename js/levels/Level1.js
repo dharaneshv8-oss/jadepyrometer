@@ -14,6 +14,7 @@ export const Level1 = {
   coolAmount: 0.25,
   matchIntegrityGain: 0.08,
   mismatchIntegrityLoss: 0.08,
+  targetMatches: 4,
   counterweightsEnabled: false,
 
   apply(kilns) {
