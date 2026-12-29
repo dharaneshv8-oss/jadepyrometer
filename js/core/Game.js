@@ -103,12 +103,14 @@ export class Game {
     this.soundEnabled = true;
 
     this.menuEl = document.getElementById("main-menu");
+    this.pauseEl = document.getElementById("pause-overlay");
     this.levelLabelEl = document.getElementById("selected-level-label");
 
     this._onResize = () => this.renderer.resize();
     this._loop = this._tick.bind(this);
 
     this._bindMenu();
+    this._bindPauseMenu();
     this._registerStates();
     this.state.onChange((next) => this._updateStatusText(next));
     this._updateStatusText(this.state.get());
@@ -165,6 +167,31 @@ export class Game {
           this.levelLabelEl.textContent = `Selected: ${this.selectedLevel}. ${this.selectedLevelName}`;
         }
       });
+    });
+  }
+
+  _bindPauseMenu() {
+    const resumeBtn = document.getElementById("btn-resume");
+    const restartBtn = document.getElementById("btn-restart");
+    const menuBtn = document.getElementById("btn-return-menu");
+
+    resumeBtn?.addEventListener("click", () => {
+      this.audio.playButton();
+      this.state.set(CONFIG.GAME_STATES.PLAYING);
+    });
+
+    restartBtn?.addEventListener("click", () => {
+      this.audio.playButton();
+      this.resetLevel();
+      this.particles.triggerTransition();
+      this.state.set(CONFIG.GAME_STATES.PLAYING);
+    });
+
+    menuBtn?.addEventListener("click", () => {
+      this.audio.playButton();
+      this.resetLevel();
+      this.particles.triggerTransition();
+      this.state.set(CONFIG.GAME_STATES.MENU);
     });
   }
 
@@ -227,12 +254,18 @@ export class Game {
         },
       })
       .register(PAUSED, {
+        onEnter: () => this.pauseEl?.classList.remove("is-hidden"),
+        onExit: () => this.pauseEl?.classList.add("is-hidden"),
         onUpdate: () => {
           if (
             this.input.wasPressed("Escape") ||
             this.input.wasPressed("KeyP") ||
             this.input.wasPressed("Enter")
           ) {
+            this.state.set(PLAYING);
+          } else if (this.input.wasPressed("KeyR")) {
+            this.resetLevel();
+            this.particles.triggerTransition();
             this.state.set(PLAYING);
           }
         },
