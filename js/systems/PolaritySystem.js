@@ -1,65 +1,112 @@
 import { CONFIG } from "../config.js";
 
 /**
- * Opposite Polarity System:
- * Players flip two flanking polarity blocks (+ Yang / − Yin) so they hold
- * opposite charges, forming a stable energy bridge across the terrace.
+ * Advanced Multi-Node Opposite Polarity System:
+ * Supports 1 or more energy bridge pairs. Each bridge has two polarity blocks
+ * (+ Yang / − Yin). ALL active bridges must hold opposite charges to achieve
+ * full stability across the Jade Pyrometer terrace.
  */
 export class PolaritySystem {
   constructor({ onStabilityChange = null } = {}) {
     this.onStabilityChange = onStabilityChange;
-    this.leftPolarity = 1; // +1 = Yang (+), -1 = Yin (−)
-    this.rightPolarity = -1;
     this.wasStable = true;
     this.time = 0;
-
-    // Bridge formation & stability animation state
-    this.formation = 1; // 0 = disconnected, 1 = fully formed
-    this.stability = 1; // 0..1 stability meter
     this.failureTimer = 0;
     this.shake = 0;
+    this.bridges = [];
 
-    const cy = CONFIG.LOGICAL_HEIGHT - 122;
-    this.leftBlock = { x: 400, y: cy, w: 68, h: 48, keyHint: "Q" };
-    this.rightBlock = { x: CONFIG.LOGICAL_WIDTH - 400, y: cy, w: 68, h: 48, keyHint: "E" };
+    this.setBridgeCount(1);
+  }
+
+  setBridgeCount(count = 1) {
+    if (count >= 2) {
+      this.bridges = [
+        {
+          id: "upper",
+          label: "RELAY",
+          leftPolarity: 1,
+          rightPolarity: 1, // Starts mismatched on Level 2 to invite interaction
+          formation: 0.15,
+          stability: 0.4,
+          leftBlock: { x: 460, y: 270, w: 58, h: 40, keyHint: "A" },
+          rightBlock: { x: CONFIG.LOGICAL_WIDTH - 460, y: 270, w: 58, h: 40, keyHint: "D" },
+        },
+        {
+          id: "main",
+          label: "MAIN",
+          leftPolarity: 1,
+          rightPolarity: -1,
+          formation: 1,
+          stability: 1,
+          leftBlock: { x: 400, y: CONFIG.LOGICAL_HEIGHT - 122, w: 68, h: 48, keyHint: "Q" },
+          rightBlock: { x: CONFIG.LOGICAL_WIDTH - 400, y: CONFIG.LOGICAL_HEIGHT - 122, w: 68, h: 48, keyHint: "E" },
+        },
+      ];
+    } else {
+      this.bridges = [
+        {
+          id: "main",
+          label: "MAIN",
+          leftPolarity: 1,
+          rightPolarity: -1,
+          formation: 1,
+          stability: 1,
+          leftBlock: { x: 400, y: CONFIG.LOGICAL_HEIGHT - 122, w: 68, h: 48, keyHint: "Q" },
+          rightBlock: { x: CONFIG.LOGICAL_WIDTH - 400, y: CONFIG.LOGICAL_HEIGHT - 122, w: 68, h: 48, keyHint: "E" },
+        },
+      ];
+    }
+    this.wasStable = this.isStable();
+  }
+
+  isBridgeStable(bridge) {
+    return bridge.leftPolarity !== bridge.rightPolarity;
+  }
+
+  getStableCount() {
+    return this.bridges.filter((b) => this.isBridgeStable(b)).length;
+  }
+
+  getTotalCount() {
+    return this.bridges.length;
   }
 
   isStable() {
-    return this.leftPolarity !== this.rightPolarity;
+    return this.bridges.every((b) => this.isBridgeStable(b));
   }
 
   reset() {
-    this.leftPolarity = 1;
-    this.rightPolarity = -1;
-    this.wasStable = true;
-    this.formation = 1;
-    this.stability = 1;
     this.failureTimer = 0;
     this.shake = 0;
+    for (const bridge of this.bridges) {
+      bridge.leftPolarity = 1;
+      bridge.rightPolarity = -1;
+      bridge.formation = 1;
+      bridge.stability = 1;
+    }
+    this.wasStable = true;
   }
 
-  toggleLeft() {
-    this.leftPolarity *= -1;
-    this._notifyIfChanged();
-  }
+  _toggleSide(bridge, side) {
+    const prev = this.isBridgeStable(bridge);
+    if (side === "left") {
+      bridge.leftPolarity *= -1;
+    } else {
+      bridge.rightPolarity *= -1;
+    }
+    const next = this.isBridgeStable(bridge);
+    if (next && !prev) {
+      bridge.formation = 0;
+    } else if (!next && prev) {
+      this.failureTimer = 0.85;
+      this.shake = 6;
+    }
 
-  toggleRight() {
-    this.rightPolarity *= -1;
-    this._notifyIfChanged();
-  }
-
-  _notifyIfChanged() {
-    const stable = this.isStable();
-    if (stable !== this.wasStable) {
-      this.wasStable = stable;
-      if (stable) {
-        this.formation = 0; // animate bridge formation from both ends
-      } else {
-        this.failureTimer = 0.85;
-        this.shake = 6;
-      }
+    const allStable = this.isStable();
+    if (allStable !== this.wasStable) {
+      this.wasStable = allStable;
       if (typeof this.onStabilityChange === "function") {
-        this.onStabilityChange(stable);
+        this.onStabilityChange(allStable);
       }
     }
   }
@@ -76,24 +123,38 @@ export class PolaritySystem {
   update(dt, input) {
     this.time += dt;
 
-    if (input.wasPressed("KeyQ")) this.toggleLeft();
-    if (input.wasPressed("KeyE")) this.toggleRight();
-
-    if (input.pointer.justPressed) {
-      if (this._hitBlock(this.leftBlock, input.pointer.x, input.pointer.y)) {
-        this.toggleLeft();
-      } else if (this._hitBlock(this.rightBlock, input.pointer.x, input.pointer.y)) {
-        this.toggleRight();
+    // Keyboard shortcuts per bridge
+    for (const bridge of this.bridges) {
+      if (bridge.id === "main") {
+        if (input.wasPressed("KeyQ")) this._toggleSide(bridge, "left");
+        if (input.wasPressed("KeyE")) this._toggleSide(bridge, "right");
+      } else if (bridge.id === "upper") {
+        if (input.wasPressed("KeyA")) this._toggleSide(bridge, "left");
+        if (input.wasPressed("KeyD")) this._toggleSide(bridge, "right");
       }
     }
 
-    // Animate bridge formation and stability meter
-    if (this.isStable()) {
-      this.formation = Math.min(1, this.formation + dt * 2.4);
-      this.stability = Math.min(1, this.stability + dt * 0.45);
-    } else {
-      this.formation = Math.max(0.15, this.formation - dt * 1.8);
-      this.stability = Math.max(0, this.stability - dt * 0.35);
+    if (input.pointer.justPressed) {
+      for (const bridge of this.bridges) {
+        if (this._hitBlock(bridge.leftBlock, input.pointer.x, input.pointer.y)) {
+          this._toggleSide(bridge, "left");
+          break;
+        }
+        if (this._hitBlock(bridge.rightBlock, input.pointer.x, input.pointer.y)) {
+          this._toggleSide(bridge, "right");
+          break;
+        }
+      }
+    }
+
+    for (const bridge of this.bridges) {
+      if (this.isBridgeStable(bridge)) {
+        bridge.formation = Math.min(1, bridge.formation + dt * 2.4);
+        bridge.stability = Math.min(1, bridge.stability + dt * 0.45);
+      } else {
+        bridge.formation = Math.max(0.15, bridge.formation - dt * 1.8);
+        bridge.stability = Math.max(0, bridge.stability - dt * 0.35);
+      }
     }
 
     if (this.failureTimer > 0) {
@@ -103,70 +164,68 @@ export class PolaritySystem {
   }
 
   render(ctx) {
-    const stable = this.isStable();
     const shakeX = this.shake > 0 ? Math.sin(this.time * 55) * this.shake : 0;
 
     ctx.save();
     ctx.translate(shakeX, 0);
 
-    // Draw energy bridge between the two blocks
-    this._drawBridge(ctx, stable);
+    for (const bridge of this.bridges) {
+      const stable = this.isBridgeStable(bridge);
+      this._drawBridge(ctx, bridge, stable);
+      this._drawBlock(ctx, bridge.leftBlock, bridge.leftPolarity);
+      this._drawBlock(ctx, bridge.rightBlock, bridge.rightPolarity);
 
-    // Draw both clickable polarity blocks
-    this._drawBlock(ctx, this.leftBlock, this.leftPolarity);
-    this._drawBlock(ctx, this.rightBlock, this.rightPolarity);
+      const midX = (bridge.leftBlock.x + bridge.rightBlock.x) / 2;
+      this._drawStabilityBar(ctx, midX, bridge.leftBlock.y + 26, bridge.stability, stable);
 
-    // Draw stability indicator bar & status label beneath bridge
-    const midX = (this.leftBlock.x + this.rightBlock.x) / 2;
-    this._drawStabilityBar(ctx, midX, this.leftBlock.y + 30, stable);
-
-    ctx.font = '700 12px "Segoe UI", system-ui, sans-serif';
-    ctx.textAlign = "center";
-    if (this.failureTimer > 0 && !stable) {
-      ctx.fillStyle = "#ff4d4d";
-      ctx.fillText("POLARITY CLASH — BRIDGE COLLAPSED!", midX, this.leftBlock.y + 54);
-    } else {
-      ctx.fillStyle = stable ? CONFIG.COLORS.JADE_LIGHT : "#ff6b6b";
-      ctx.fillText(
-        stable
-          ? `BRIDGE STABLE (${Math.round(this.stability * 100)}%)`
-          : "BRIDGE UNSTABLE · PRESS Q / E OR CLICK",
-        midX,
-        this.leftBlock.y + 54
-      );
+      ctx.font = '700 11px "Segoe UI", system-ui, sans-serif';
+      ctx.textAlign = "center";
+      if (this.failureTimer > 0 && !stable) {
+        ctx.fillStyle = "#ff4d4d";
+        ctx.fillText(`${bridge.label} CLASH — COLLAPSED!`, midX, bridge.leftBlock.y + 48);
+      } else {
+        ctx.fillStyle = stable ? CONFIG.COLORS.JADE_LIGHT : "#ff6b6b";
+        ctx.fillText(
+          stable
+            ? `${bridge.label} STABLE (${Math.round(bridge.stability * 100)}%)`
+            : `${bridge.label} UNSTABLE · PRESS ${bridge.leftBlock.keyHint}/${bridge.rightBlock.keyHint}`,
+          midX,
+          bridge.leftBlock.y + 48
+        );
+      }
     }
 
     ctx.restore();
   }
 
-  _drawStabilityBar(ctx, cx, y, stable) {
-    const w = 180;
-    const h = 7;
+  _drawStabilityBar(ctx, cx, y, stability, stable) {
+    const w = 160;
+    const h = 6;
     ctx.save();
     ctx.fillStyle = "rgba(6, 18, 16, 0.85)";
     ctx.strokeStyle = CONFIG.COLORS.GOLD_DARK;
     ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.roundRect(cx - w / 2, y, w, h, 4);
+    ctx.roundRect(cx - w / 2, y, w, h, 3);
     ctx.fill();
     ctx.stroke();
 
-    const fillW = Math.max(2, (w - 2) * this.stability);
+    const fillW = Math.max(2, (w - 2) * stability);
     ctx.fillStyle = stable
       ? CONFIG.COLORS.JADE_LIGHT
-      : this.stability > 0.35
+      : stability > 0.35
         ? CONFIG.COLORS.EMBER
         : "#ff4d4d";
     ctx.beginPath();
-    ctx.roundRect(cx - w / 2 + 1, y + 1, fillW, h - 2, 3);
+    ctx.roundRect(cx - w / 2 + 1, y + 1, fillW, h - 2, 2);
     ctx.fill();
     ctx.restore();
   }
 
-  _drawBridge(ctx, stable) {
-    const x1 = this.leftBlock.x + this.leftBlock.w / 2;
-    const y1 = this.leftBlock.y;
-    const x2 = this.rightBlock.x - this.rightBlock.w / 2;
+  _drawBridge(ctx, bridge, stable) {
+    const x1 = bridge.leftBlock.x + bridge.leftBlock.w / 2;
+    const y1 = bridge.leftBlock.y;
+    const x2 = bridge.rightBlock.x - bridge.rightBlock.w / 2;
     const span = x2 - x1;
     const segments = 18;
 
@@ -174,11 +233,10 @@ export class PolaritySystem {
     ctx.strokeStyle = stable ? CONFIG.COLORS.JADE_LIGHT : "#ff5a5a";
     ctx.shadowColor = stable ? "rgba(47, 209, 159, 0.7)" : "rgba(255, 90, 90, 0.75)";
     ctx.shadowBlur = stable ? 14 : 18;
-    ctx.lineWidth = stable ? 4 : 3;
+    ctx.lineWidth = stable ? 3.5 : 2.8;
 
-    if (stable && this.formation < 1) {
-      // Animate twin beams reaching toward the center lock point
-      const reach = (span / 2) * this.formation;
+    if (stable && bridge.formation < 1) {
+      const reach = (span / 2) * bridge.formation;
       ctx.beginPath();
       ctx.moveTo(x1, y1);
       ctx.lineTo(x1 + reach, y1);
@@ -192,19 +250,18 @@ export class PolaritySystem {
         const t = i / segments;
         const x = x1 + span * t;
         const offset = stable
-          ? Math.sin(t * Math.PI * 2 + this.time * 4.5) * 4
-          : Math.sin(t * Math.PI * 8 + this.time * 22) * 11;
+          ? Math.sin(t * Math.PI * 2 + this.time * 4.5) * 3.5
+          : Math.sin(t * Math.PI * 8 + this.time * 22) * 10;
         ctx.lineTo(x, y1 + offset);
       }
       ctx.lineTo(x2, y1);
       ctx.stroke();
 
-      // Traveling lock pulse when fully formed and stable
       if (stable) {
         const u = (this.time * 0.85) % 1;
         ctx.fillStyle = "#fff4cf";
         ctx.beginPath();
-        ctx.arc(x1 + span * u, y1, 4.5, 0, Math.PI * 2);
+        ctx.arc(x1 + span * u, y1, 4, 0, Math.PI * 2);
         ctx.fill();
       }
     }
@@ -230,14 +287,14 @@ export class PolaritySystem {
     ctx.stroke();
 
     ctx.fillStyle = stroke;
-    ctx.font = '800 26px "Segoe UI", system-ui, sans-serif';
+    ctx.font = '800 22px "Segoe UI", system-ui, sans-serif';
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillText(symbol, 0, -2);
 
     ctx.fillStyle = CONFIG.COLORS.MUTED;
-    ctx.font = '600 10px "Segoe UI", system-ui, sans-serif';
-    ctx.fillText(`[${block.keyHint}]`, 0, 16);
+    ctx.font = '600 9px "Segoe UI", system-ui, sans-serif';
+    ctx.fillText(`[${block.keyHint}]`, 0, block.h / 2 - 7);
 
     ctx.restore();
   }

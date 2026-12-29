@@ -232,7 +232,7 @@ export class Game {
 
   resetLevel() {
     this.pyrometer.integrity = 1;
-    this.polarity.reset();
+    this.polarity.setBridgeCount(this.activeLevel.id >= 2 ? 2 : 1);
     this.activeLevel.apply(this.kilns);
     this.matcher.score = 0;
     this.matcher.round = 1;
