@@ -9,6 +9,7 @@ import { FilamentMatcher } from "../systems/FilamentMatcher.js";
 import { PolaritySystem } from "../systems/PolaritySystem.js";
 import { KilnTemperatureSystem } from "../systems/KilnTemperatureSystem.js";
 import { TutorialGuide } from "../systems/TutorialGuide.js";
+import { CounterweightSystem } from "../systems/CounterweightSystem.js";
 import { Level1 } from "../levels/Level1.js";
 import { Level2 } from "../levels/Level2.js";
 
@@ -33,13 +34,21 @@ export class Game {
       onStabilityChange: () => this.tutorial.notifyPolarityFlip(),
     });
     this.kilns = new KilnTemperatureSystem();
+    this.counterweights = new CounterweightSystem({
+      onImpact: () => {
+        this.pyrometer.integrity = Math.max(0, this.pyrometer.integrity - 0.12);
+        this.kilns.cool(-0.08); // slight heat spike on impact
+      },
+    });
     this.activeLevel = Level1;
     this.activeLevel.apply(this.kilns);
+    this.counterweights.setEnabled(this.activeLevel.counterweightsEnabled);
     this.matcher = new FilamentMatcher({
       onMatch: (_node, score) => {
         const cool = this.activeLevel.coolAmount ?? 0.22;
         const gain = this.activeLevel.matchIntegrityGain ?? 0.05;
         this.kilns.cool(cool);
+        this.counterweights.relieve(0.32);
         this.pyrometer.integrity = Math.min(1, this.pyrometer.integrity + gain);
         this._setHudMessage(`Score: ${score} · Round ${this.matcher.round} · Kilns cooled!`);
       },
@@ -164,6 +173,9 @@ export class Game {
             bridgeStable: this.polarity.isStable(),
             pyrometer: this.pyrometer,
           });
+          this.counterweights.update(dt, {
+            bridgeStable: this.polarity.isStable(),
+          });
           this.matcher.update(dt, this.input);
           this.tutorial.update(dt, {
             input: this.input,
@@ -181,6 +193,7 @@ export class Game {
         onRender: (renderer) => {
           this.pyrometer.render(renderer.ctx);
           this.kilns.render(renderer.ctx);
+          this.counterweights.render(renderer.ctx);
           this.polarity.render(renderer.ctx);
           this.matcher.render(renderer.ctx, this.input.pointer);
           this.activeLevel.renderOverlay(renderer.ctx);
@@ -234,6 +247,8 @@ export class Game {
     this.pyrometer.integrity = 1;
     this.polarity.setBridgeCount(this.activeLevel.id >= 2 ? 2 : 1);
     this.activeLevel.apply(this.kilns);
+    this.counterweights.setEnabled(this.activeLevel.counterweightsEnabled);
+    this.counterweights.reset();
     this.matcher.score = 0;
     this.matcher.round = 1;
     this.matcher.setupRound();
