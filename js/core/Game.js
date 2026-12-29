@@ -10,6 +10,12 @@ import { PolaritySystem } from "../systems/PolaritySystem.js";
 import { KilnTemperatureSystem } from "../systems/KilnTemperatureSystem.js";
 import { TutorialGuide } from "../systems/TutorialGuide.js";
 import { Level1 } from "../levels/Level1.js";
+import { Level2 } from "../levels/Level2.js";
+
+const LEVELS = {
+  1: Level1,
+  2: Level2,
+};
 
 export class Game {
   constructor(canvas, statusEl) {
@@ -125,6 +131,8 @@ export class Game {
         btn.classList.add("is-selected");
         this.selectedLevel = Number(btn.dataset.level) || 1;
         this.selectedLevelName = btn.dataset.name || "Outer Terrace";
+        this.activeLevel = LEVELS[this.selectedLevel] || Level1;
+        this.resetLevel();
         if (this.levelLabelEl) {
           this.levelLabelEl.textContent = `Selected: ${this.selectedLevel}. ${this.selectedLevelName}`;
         }
