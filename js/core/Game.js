@@ -28,13 +28,71 @@ export class Game {
     this.elapsed = 0;
     this.fps = 0;
     this.running = false;
+    this.selectedLevel = 1;
+    this.selectedLevelName = "Outer Terrace";
+    this.soundEnabled = true;
+
+    this.menuEl = document.getElementById("main-menu");
+    this.levelLabelEl = document.getElementById("selected-level-label");
 
     this._onResize = () => this.renderer.resize();
     this._loop = this._tick.bind(this);
 
+    this._bindMenu();
     this._registerStates();
     this.state.onChange((next) => this._updateStatusText(next));
     this._updateStatusText(this.state.get());
+  }
+
+  _bindMenu() {
+    const playBtn = document.getElementById("btn-play");
+    const levelsBtn = document.getElementById("btn-levels");
+    const instructionsBtn = document.getElementById("btn-instructions");
+    const soundBtn = document.getElementById("btn-sound");
+    const exitBtn = document.getElementById("btn-exit");
+
+    const openPanel = (panelId) => {
+      document.querySelectorAll(".menu-panel").forEach((panel) => {
+        panel.hidden = panel.id !== panelId;
+      });
+    };
+
+    const closePanels = () => {
+      document.querySelectorAll(".menu-panel").forEach((panel) => {
+        panel.hidden = true;
+      });
+    };
+
+    playBtn?.addEventListener("click", () => {
+      closePanels();
+      this.state.set(CONFIG.GAME_STATES.PLAYING);
+    });
+
+    levelsBtn?.addEventListener("click", () => openPanel("panel-levels"));
+    instructionsBtn?.addEventListener("click", () => openPanel("panel-instructions"));
+    exitBtn?.addEventListener("click", () => openPanel("panel-exit"));
+
+    soundBtn?.addEventListener("click", () => {
+      this.soundEnabled = !this.soundEnabled;
+      soundBtn.textContent = `Sound: ${this.soundEnabled ? "On" : "Off"}`;
+      soundBtn.setAttribute("aria-pressed", String(this.soundEnabled));
+    });
+
+    document.querySelectorAll(".panel-close").forEach((btn) => {
+      btn.addEventListener("click", closePanels);
+    });
+
+    document.querySelectorAll(".level-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".level-btn").forEach((b) => b.classList.remove("is-selected"));
+        btn.classList.add("is-selected");
+        this.selectedLevel = Number(btn.dataset.level) || 1;
+        this.selectedLevelName = btn.dataset.name || "Outer Terrace";
+        if (this.levelLabelEl) {
+          this.levelLabelEl.textContent = `Selected: ${this.selectedLevel}. ${this.selectedLevelName}`;
+        }
+      });
+    });
   }
 
   _registerStates() {
@@ -42,15 +100,15 @@ export class Game {
 
     this.state
       .register(MENU, {
+        onEnter: () => this.menuEl?.classList.remove("is-hidden"),
+        onExit: () => this.menuEl?.classList.add("is-hidden"),
         onUpdate: (dt) => {
           this.elapsed += dt;
           if (this.input.wasPressed("Enter") || this.input.wasPressed("Space")) {
             this.state.set(PLAYING);
           }
         },
-        onRender: (renderer) => {
-          renderer.drawCenterReticle(this.elapsed, "Phase 03 Architecture Ready");
-        },
+        onRender: () => {},
       })
       .register(PLAYING, {
         onUpdate: (dt) => {
@@ -60,7 +118,10 @@ export class Game {
           }
         },
         onRender: (renderer) => {
-          renderer.drawCenterReticle(this.elapsed, "Simulation Loop Running");
+          renderer.drawCenterReticle(
+            this.elapsed,
+            `Level ${this.selectedLevel}: ${this.selectedLevelName}`
+          );
         },
       })
       .register(PAUSED, {
