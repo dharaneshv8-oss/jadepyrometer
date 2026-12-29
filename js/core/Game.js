@@ -10,6 +10,7 @@ import { PolaritySystem } from "../systems/PolaritySystem.js";
 import { KilnTemperatureSystem } from "../systems/KilnTemperatureSystem.js";
 import { TutorialGuide } from "../systems/TutorialGuide.js";
 import { CounterweightSystem } from "../systems/CounterweightSystem.js";
+import { HudRenderer } from "../systems/HudRenderer.js";
 import { Level1 } from "../levels/Level1.js";
 import { Level2 } from "../levels/Level2.js";
 
@@ -34,6 +35,7 @@ export class Game {
       onStabilityChange: () => this.tutorial.notifyPolarityFlip(),
     });
     this.kilns = new KilnTemperatureSystem();
+    this.hud = new HudRenderer();
     this.counterweights = new CounterweightSystem({
       onImpact: () => {
         this.pyrometer.integrity = Math.max(0, this.pyrometer.integrity - 0.12);
@@ -206,6 +208,13 @@ export class Game {
           this.matcher.render(renderer.ctx, this.input.pointer);
           this.activeLevel.renderOverlay(renderer.ctx);
           this.tutorial.render(renderer.ctx);
+          this.hud.render(renderer.ctx, {
+            level: this.activeLevel,
+            pyrometer: this.pyrometer,
+            kilns: this.kilns,
+            matcher: this.matcher,
+            polarity: this.polarity,
+          });
         },
       })
       .register(PAUSED, {
