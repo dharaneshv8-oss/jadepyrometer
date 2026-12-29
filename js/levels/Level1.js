@@ -10,7 +10,11 @@ export const Level1 = {
   name: "Outer Terrace",
   subtitle: "Match filament colors & keep the polarity bridge opposite",
   initialTemps: [0.3, 0.36],
-  kilnRates: [0.85, 0.95],
+  kilnRates: [0.65, 0.72],
+  coolAmount: 0.25,
+  matchIntegrityGain: 0.08,
+  mismatchIntegrityLoss: 0.08,
+  counterweightsEnabled: false,
 
   apply(kilns) {
     if (!kilns || !kilns.kilns) return;

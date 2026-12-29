@@ -27,12 +27,15 @@ export class Game {
     this.activeLevel.apply(this.kilns);
     this.matcher = new FilamentMatcher({
       onMatch: (_node, score) => {
-        this.kilns.cool(0.22);
-        this.pyrometer.integrity = Math.min(1, this.pyrometer.integrity + 0.05);
+        const cool = this.activeLevel.coolAmount ?? 0.22;
+        const gain = this.activeLevel.matchIntegrityGain ?? 0.05;
+        this.kilns.cool(cool);
+        this.pyrometer.integrity = Math.min(1, this.pyrometer.integrity + gain);
         this._setHudMessage(`Score: ${score} · Round ${this.matcher.round} · Kilns cooled!`);
       },
       onMismatch: () => {
-        this.pyrometer.integrity = Math.max(0, this.pyrometer.integrity - 0.15);
+        const loss = this.activeLevel.mismatchIntegrityLoss ?? 0.15;
+        this.pyrometer.integrity = Math.max(0, this.pyrometer.integrity - loss);
         if (this.pyrometer.integrity <= 0) {
           this.state.set(CONFIG.GAME_STATES.GAME_OVER);
         }
@@ -179,13 +182,22 @@ export class Game {
       .register(GAME_OVER, {
         onUpdate: () => {
           if (this.input.wasPressed("Enter") || this.input.wasPressed("Space")) {
+            this.resetLevel();
             this.state.set(MENU);
           }
         },
         onRender: (renderer) => {
-          renderer.drawCenterReticle(this.elapsed, "Game Over — Press Enter");
+          renderer.drawCenterReticle(this.elapsed, "Core Shattered — Press Enter");
         },
       });
+  }
+
+  resetLevel() {
+    this.pyrometer.integrity = 1;
+    this.activeLevel.apply(this.kilns);
+    this.matcher.score = 0;
+    this.matcher.round = 1;
+    this.matcher.setupRound();
   }
 
   _setHudMessage(text) {
