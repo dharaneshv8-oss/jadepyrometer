@@ -11,6 +11,8 @@ import { KilnTemperatureSystem } from "../systems/KilnTemperatureSystem.js";
 import { TutorialGuide } from "../systems/TutorialGuide.js";
 import { CounterweightSystem } from "../systems/CounterweightSystem.js";
 import { HudRenderer } from "../systems/HudRenderer.js";
+import { AudioManager } from "../systems/AudioManager.js";
+import { ParticleSystem } from "../systems/ParticleSystem.js";
 import { Level1 } from "../levels/Level1.js";
 import { Level2 } from "../levels/Level2.js";
 
@@ -36,6 +38,8 @@ export class Game {
     });
     this.kilns = new KilnTemperatureSystem();
     this.hud = new HudRenderer();
+    this.audio = new AudioManager();
+    this.particles = new ParticleSystem();
     this.counterweights = new CounterweightSystem({
       onImpact: () => {
         this.pyrometer.integrity = Math.max(0, this.pyrometer.integrity - 0.12);
@@ -46,17 +50,21 @@ export class Game {
     this.activeLevel.apply(this.kilns);
     this.counterweights.setEnabled(this.activeLevel.counterweightsEnabled);
     this.matcher = new FilamentMatcher({
-      onMatch: (_node, score) => {
+      onMatch: (node, score) => {
         const cool = this.activeLevel.coolAmount ?? 0.22;
         const gain = this.activeLevel.matchIntegrityGain ?? 0.05;
         this.kilns.cool(cool);
         this.counterweights.relieve(0.32);
         this.pyrometer.integrity = Math.min(1, this.pyrometer.integrity + gain);
+        this.audio.playMatch();
+        this.particles.burst(node.x, node.y, node.color, 18, 150);
         this._setHudMessage(`Score: ${score} · Round ${this.matcher.round} · Kilns cooled!`);
       },
       onMismatch: () => {
         const loss = this.activeLevel.mismatchIntegrityLoss ?? 0.15;
         this.pyrometer.integrity = Math.max(0, this.pyrometer.integrity - loss);
+        this.audio.playMismatch();
+        this.particles.burst(CONFIG.LOGICAL_WIDTH / 2, CONFIG.LOGICAL_HEIGHT / 2, "#ff6b6b", 16, 160);
         if (this.pyrometer.integrity <= 0) {
           this.state.set(CONFIG.GAME_STATES.GAME_OVER);
         }
@@ -136,6 +144,7 @@ export class Game {
 
     soundBtn?.addEventListener("click", () => {
       this.soundEnabled = !this.soundEnabled;
+      this.audio.setMuted(!this.soundEnabled);
       soundBtn.textContent = `Sound: ${this.soundEnabled ? "On" : "Off"}`;
       soundBtn.setAttribute("aria-pressed", String(this.soundEnabled));
     });
@@ -328,6 +337,11 @@ export class Game {
   }
 
   update(dt) {
+    if (this.input.wasPressed("KeyM")) {
+      this.soundEnabled = !this.soundEnabled;
+      this.audio.setMuted(!this.soundEnabled);
+    }
+    this.particles.update(dt);
     this.state.update(dt);
   }
 
@@ -335,5 +349,10 @@ export class Game {
     this.renderer.clear();
     this.environment.render(this.renderer.ctx, this.elapsed);
     this.state.render(this.renderer);
+    this.particles.render(
+      this.renderer.ctx,
+      CONFIG.LOGICAL_WIDTH,
+      CONFIG.LOGICAL_HEIGHT
+    );
   }
 }
