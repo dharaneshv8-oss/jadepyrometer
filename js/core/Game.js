@@ -5,6 +5,7 @@ import { Renderer } from "../systems/Renderer.js";
 import { CollisionManager } from "../systems/CollisionManager.js";
 import { EnvironmentRenderer } from "../systems/EnvironmentRenderer.js";
 import { JadePyrometer } from "../entities/JadePyrometer.js";
+import { FilamentMatcher } from "../systems/FilamentMatcher.js";
 
 export class Game {
   constructor(canvas, statusEl) {
@@ -17,6 +18,21 @@ export class Game {
       CONFIG.LOGICAL_HEIGHT
     );
     this.pyrometer = new JadePyrometer();
+    this.matcher = new FilamentMatcher({
+      onMatch: (_node, score) => {
+        this.pyrometer.integrity = Math.min(1, this.pyrometer.integrity + 0.05);
+        this._setHudMessage(`Score: ${score} · Round ${this.matcher.round} · Connect matching filaments`);
+      },
+      onMismatch: () => {
+        this.pyrometer.integrity = Math.max(0, this.pyrometer.integrity - 0.15);
+        if (this.pyrometer.integrity <= 0) {
+          this.state.set(CONFIG.GAME_STATES.GAME_OVER);
+        }
+      },
+      onRoundComplete: (round) => {
+        this._setHudMessage(`Round ${round} Cleared! Score: ${this.matcher.score}`);
+      },
+    });
     this.collisions = new CollisionManager();
     this.input = new InputManager(window, {
       pointerElement: canvas,
@@ -116,12 +132,14 @@ export class Game {
         onUpdate: (dt) => {
           this.elapsed += dt;
           this.pyrometer.update(dt);
+          this.matcher.update(dt, this.input);
           if (this.input.wasPressed("Escape") || this.input.wasPressed("KeyP")) {
             this.state.set(PAUSED);
           }
         },
         onRender: (renderer) => {
           this.pyrometer.render(renderer.ctx);
+          this.matcher.render(renderer.ctx, this.input.pointer);
         },
       })
       .register(PAUSED, {
@@ -150,13 +168,19 @@ export class Game {
       });
   }
 
+  _setHudMessage(text) {
+    if (this.statusEl) {
+      this.statusEl.textContent = text;
+    }
+  }
+
   _updateStatusText(state) {
     if (!this.statusEl) return;
     const messages = {
       [CONFIG.GAME_STATES.MENU]: "Press Enter or Space to Start",
-      [CONFIG.GAME_STATES.PLAYING]: "Active — Press Esc or P to Pause",
+      [CONFIG.GAME_STATES.PLAYING]: "Click or drag matching filament colors · Esc/P to Pause",
       [CONFIG.GAME_STATES.PAUSED]: "Paused — Press Esc, P, or Enter to Resume",
-      [CONFIG.GAME_STATES.GAME_OVER]: "Game Over — Press Enter or Space to Restart",
+      [CONFIG.GAME_STATES.GAME_OVER]: "Core Shattered — Press Enter or Space to Restart",
     };
     this.statusEl.textContent = messages[state] || "";
   }
