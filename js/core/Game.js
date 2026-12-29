@@ -60,8 +60,16 @@ export class Game {
         }
       },
       onRoundComplete: (round) => {
-        if (!this.kilns.isOverheating() && this.pyrometer.integrity > 0) {
+        const kilnsSafe = !this.kilns.isOverheating();
+        const bridgesStable = this.activeLevel.id >= 2 ? this.polarity.isStable() : true;
+        const coreIntact = this.pyrometer.integrity > 0;
+
+        if (kilnsSafe && bridgesStable && coreIntact) {
           this.state.set(CONFIG.GAME_STATES.LEVEL_COMPLETE);
+        } else if (!bridgesStable) {
+          this._setHudMessage("Stabilize ALL polarity bridges (A/D & Q/E or Space) to win!");
+        } else if (!kilnsSafe) {
+          this._setHudMessage("Cool overheating kilns below 85% to complete the level!");
         } else {
           this._setHudMessage(`Round ${round} Cleared! Score: ${this.matcher.score}`);
         }
