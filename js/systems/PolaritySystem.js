@@ -28,6 +28,16 @@ export class PolaritySystem {
     return this.leftPolarity !== this.rightPolarity;
   }
 
+  reset() {
+    this.leftPolarity = 1;
+    this.rightPolarity = -1;
+    this.wasStable = true;
+    this.formation = 1;
+    this.stability = 1;
+    this.failureTimer = 0;
+    this.shake = 0;
+  }
+
   toggleLeft() {
     this.leftPolarity *= -1;
     this._notifyIfChanged();

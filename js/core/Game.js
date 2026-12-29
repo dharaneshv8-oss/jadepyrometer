@@ -224,6 +224,7 @@ export class Game {
 
   resetLevel() {
     this.pyrometer.integrity = 1;
+    this.polarity.reset();
     this.activeLevel.apply(this.kilns);
     this.matcher.score = 0;
     this.matcher.round = 1;
